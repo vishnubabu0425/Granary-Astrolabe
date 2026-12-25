@@ -23,6 +23,7 @@ const LEVELS = [
     wind: 0,
     driftSpeed: 0,
     chaffRate: 0,
+    augersActive: false,
     bearingToleranceAngle: 0.14,
     bearingToleranceDist: 28,
     bearings: [
@@ -38,6 +39,7 @@ const LEVELS = [
     wind: 38,
     driftSpeed: 0.22,
     chaffRate: 0.018,
+    augersActive: true,
     bearingToleranceAngle: 0.12,
     bearingToleranceDist: 24,
     bearings: [
@@ -254,26 +256,28 @@ function update(dt) {
   if (astrolabe.pulseTimer > 0) astrolabe.pulseTimer -= dt;
   pathwayPhase = (pathwayPhase + dt * (grainThroughput * 0.04)) % 1;
 
-  // Auger hopper blockage detection
-  if (chuteBalance < 0.28) {
-    augerClog.west = Math.min(1, augerClog.west + 0.22 * dt);
-  } else {
-    augerClog.west = Math.max(0, augerClog.west - 0.3 * dt);
-  }
-  if (chuteBalance > 0.72) {
-    augerClog.east = Math.min(1, augerClog.east + 0.22 * dt);
-  } else {
-    augerClog.east = Math.max(0, augerClog.east - 0.3 * dt);
-  }
-  if (augerClog.west >= 1 || augerClog.east >= 1) {
-    if (Math.random() < 0.08) {
-      const bx = augerClog.west >= 1 ? SILO_X - 108 : SILO_X + 108;
-      spawnParticles(bx, SILO_Y + 28, '#ff4757', 4);
-      if (!triangulationToast) {
-        triangulationToast = { text: 'HOPPER BLOCKED! REBALANCE [Q/E]', life: 1.0 };
-      }
+  // Auger hopper blockage detection (active in Level 2+)
+  if (lvl.augersActive) {
+    if (chuteBalance < 0.28) {
+      augerClog.west = Math.min(1, augerClog.west + 0.22 * dt);
+    } else {
+      augerClog.west = Math.max(0, augerClog.west - 0.3 * dt);
     }
-    grainSupply = Math.max(10, grainSupply - 3.5 * dt);
+    if (chuteBalance > 0.72) {
+      augerClog.east = Math.min(1, augerClog.east + 0.22 * dt);
+    } else {
+      augerClog.east = Math.max(0, augerClog.east - 0.3 * dt);
+    }
+    if (augerClog.west >= 1 || augerClog.east >= 1) {
+      if (Math.random() < 0.08) {
+        const bx = augerClog.west >= 1 ? SILO_X - 108 : SILO_X + 108;
+        spawnParticles(bx, SILO_Y + 28, '#ff4757', 4);
+        if (!triangulationToast) {
+          triangulationToast = { text: 'HOPPER BLOCKED! REBALANCE [Q/E]', life: 1.0 };
+        }
+      }
+      grainSupply = Math.max(10, grainSupply - 3.5 * dt);
+    }
   }
   if (beamFlash) {
     beamFlash.life -= dt;
