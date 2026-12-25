@@ -450,6 +450,25 @@ function drawSky() {
   ctx.lineTo(0, canvas.height);
   ctx.closePath();
   ctx.fill();
+
+  // Level 2: Split gameplay lanes & crosswind streaks
+  if (lvl.id === 2) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(112, 161, 255, 0.14)';
+    ctx.setLineDash([8, 10]);
+    ctx.beginPath();
+    ctx.moveTo(SILO_X, 60);
+    ctx.lineTo(SILO_X, SILO_Y - 80);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = 'rgba(112, 161, 255, 0.28)';
+    ctx.font = '10px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('WEST LANE', SILO_X - 180, 32);
+    ctx.fillText('EAST LANE', SILO_X + 180, 32);
+    ctx.restore();
+  }
 }
 
 function drawAstrolabeArcs() {
