@@ -57,6 +57,7 @@ let currentLevelIdx = 0;
 let score = 0;
 let grainSupply = 100;
 let grainThroughput = 12;
+let chuteBalance = 0.5; // 0 = all West, 0.5 = balanced, 1 = all East
 let pathwayPhase = 0;
 let timeLeft = 90;
 let lastTime = 0;
@@ -237,6 +238,8 @@ function update(dt) {
   if (keys['ArrowRight'] || keys['KeyD']) astrolabe.angle += rotSpeed * dt;
   if (keys['ArrowUp'] || keys['KeyW']) astrolabe.elevation += elevSpeed * dt;
   if (keys['ArrowDown'] || keys['KeyS']) astrolabe.elevation -= elevSpeed * dt;
+  if (keys['KeyQ'] || keys['BracketLeft']) chuteBalance = Math.max(0.1, chuteBalance - 0.65 * dt);
+  if (keys['KeyE'] || keys['BracketRight']) chuteBalance = Math.min(0.9, chuteBalance + 0.65 * dt);
 
   astrolabe.angle = Math.max(-1.25, Math.min(1.25, astrolabe.angle));
   astrolabe.elevation = Math.max(110, Math.min(390, astrolabe.elevation));
@@ -633,11 +636,15 @@ function drawSiloChute() {
   ctx.lineWidth = 2;
   ctx.strokeRect(SILO_X - 42, SILO_Y - 12, 84, 52);
 
-  // Left & Right Output Chutes
+  // Left & Right Competing Output Chutes
+  const isBalanced = Math.abs(chuteBalance - 0.5) <= 0.1;
+  const westFlow = Math.round(grainThroughput * (1 - chuteBalance));
+  const eastFlow = Math.round(grainThroughput * chuteBalance);
+
   ctx.fillStyle = '#25304d';
-  ctx.strokeStyle = '#c99a3b';
-  ctx.lineWidth = 1.5;
-  // Left output chute
+  ctx.strokeStyle = isBalanced ? '#7bed9f' : '#c99a3b';
+  ctx.lineWidth = isBalanced ? 2 : 1.5;
+  // Left output chute (West)
   ctx.beginPath();
   ctx.moveTo(SILO_X - 42, SILO_Y + 6);
   ctx.lineTo(SILO_X - 78, SILO_Y + 26);
@@ -647,7 +654,7 @@ function drawSiloChute() {
   ctx.fill();
   ctx.stroke();
 
-  // Right output chute
+  // Right output chute (East)
   ctx.beginPath();
   ctx.moveTo(SILO_X + 42, SILO_Y + 6);
   ctx.lineTo(SILO_X + 78, SILO_Y + 26);
@@ -656,6 +663,18 @@ function drawSiloChute() {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+
+  // Chute throughput labels & balance feedback
+  ctx.font = 'bold 10px Courier New';
+  ctx.fillStyle = isBalanced ? '#7bed9f' : '#ffd166';
+  ctx.textAlign = 'right';
+  ctx.fillText(`W: ${westFlow}/s`, SILO_X - 84, SILO_Y + 35);
+  ctx.textAlign = 'left';
+  ctx.fillText(`E: ${eastFlow}/s`, SILO_X + 84, SILO_Y + 35);
+  if (isBalanced) {
+    ctx.textAlign = 'center';
+    ctx.fillText('BALANCED', SILO_X, SILO_Y + 52);
+  }
 
   // Rotating Silo-Chute
   ctx.save();
