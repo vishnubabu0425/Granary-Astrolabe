@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GRANARY ASTROLABE</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="cabinet">
+    <header class="hud">
+      <div class="hud-left">
+        <span class="title">GRANARY ASTROLABE</span>
+        <span class="badge" id="level-badge">LEVEL 1: HARVEST NIGHT</span>
+      </div>
+      <div class="hud-center">
+        <div class="meter-label">DAWN</div>
+        <div class="dawn-bar">
+          <div class="dawn-fill" id="dawn-fill"></div>
+        </div>
+        <span class="timer-text" id="timer-text">90s</span>
+      </div>
+      <div class="hud-right">
+        <span class="stat">BEARINGS: <strong id="bearings-text">0 / 3</strong></span>
+        <span class="stat">SCORE: <strong id="score-text">0</strong></span>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="gameCanvas" width="900" height="580"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="overlay-card" id="overlay-card">
+          <h1 id="overlay-title">GRANARY ASTROLABE</h1>
+          <p id="overlay-subtitle">ARCADE STAR-TRIANGULATION</p>
+          <div class="instructions" id="overlay-body">
+            <p>Rotate the <strong>Silo-Chute Astrolabe</strong> to align its brass rings and catch falling star-grain motes.</p>
+            <p>Lock onto <strong>3 Star Bearings</strong> before dawn breaks!</p>
+            <ul>
+              <li><strong>A / D</strong> or <strong>Left / Right</strong>: Rotate Outer Chute</li>
+              <li><strong>W / S</strong> or <strong>Up / Down</strong>: Adjust Elevation Ring</li>
+              <li><strong>SPACE</strong>: Pulse Triangulation Beam (when aligned)</li>
+            </ul>
+          </div>
+          <button id="start-btn" class="arcade-btn">INSERT COIN / START</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="controls-bar">
+      <span>[A/D or ←/→] Rotate Chute</span>
+      <span>[W/S or ↑/↓] Elevation Ring</span>
+      <span>[SPACE] Triangulate Lock</span>
+      <span>[R] Restart</span>
+    </footer>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>

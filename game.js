@@ -1,0 +1,538 @@
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const levelBadge = document.getElementById('level-badge');
+const dawnFill = document.getElementById('dawn-fill');
+const timerText = document.getElementById('timer-text');
+const bearingsText = document.getElementById('bearings-text');
+const scoreText = document.getElementById('score-text');
+
+const overlay = document.getElementById('overlay');
+const overlayTitle = document.getElementById('overlay-title');
+const overlaySubtitle = document.getElementById('overlay-subtitle');
+const overlayBody = document.getElementById('overlay-body');
+const startBtn = document.getElementById('start-btn');
+
+const LEVELS = [
+  {
+    id: 1,
+    name: 'LEVEL 1: HARVEST NIGHT',
+    duration: 90,
+    wind: 0,
+    driftSpeed: 0,
+    chaffRate: 0,
+    bearingToleranceAngle: 0.14,
+    bearingToleranceDist: 28,
+    bearings: [
+      { angle: -0.75, dist: 210, label: 'SPICA-I' },
+      { angle: 0.1, dist: 280, label: 'ALTAIR-II' },
+      { angle: 0.82, dist: 195, label: 'VEGA-III' }
+    ]
+  },
+  {
+    id: 2,
+    name: 'LEVEL 2: EQUINOX SQUALL',
+    duration: 75,
+    wind: 38,
+    driftSpeed: 0.22,
+    chaffRate: 0.018,
+    bearingToleranceAngle: 0.12,
+    bearingToleranceDist: 24,
+    bearings: [
+      { angle: -0.9, dist: 245, label: 'ARCTURUS-I' },
+      { angle: 0.0, dist: 310, label: 'POLARIS-II' },
+      { angle: 0.88, dist: 230, label: 'DENEB-III' }
+    ]
+  }
+];
+
+const SILO_X = canvas.width / 2;
+const SILO_Y = canvas.height - 64;
+
+const keys = {};
+let state = 'MENU'; // MENU, PLAYING, LEVEL_CLEAR, GAME_OVER, VICTORY
+let currentLevelIdx = 0;
+let score = 0;
+let timeLeft = 90;
+let lastTime = 0;
+
+let astrolabe = {
+  angle: 0,       // radians, -1.25 to +1.25 (0 is straight up)
+  elevation: 220, // distance from silo pivot
+  pulseTimer: 0
+};
+
+let bearings = [];
+let motes = [];
+let chaffs = [];
+let particles = [];
+let bgStars = [];
+let beamFlash = null;
+
+function initBgStars() {
+  bgStars = [];
+  for (let i = 0; i < 95; i++) {
+    bgStars.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * (canvas.height - 120),
+      r: Math.random() * 1.6 + 0.4,
+      twinkle: Math.random() * Math.PI * 2
+    });
+  }
+}
+
+function loadLevel(idx) {
+  currentLevelIdx = idx;
+  const lvl = LEVELS[idx];
+  timeLeft = lvl.duration;
+  astrolabe.angle = 0;
+  astrolabe.elevation = 220;
+  astrolabe.pulseTimer = 0;
+  motes = [];
+  chaffs = [];
+  particles = [];
+  beamFlash = null;
+
+  bearings = lvl.bearings.map((b, i) => ({
+    ...b,
+    baseAngle: b.angle,
+    locked: false,
+    phase: i * 1.7
+  }));
+
+  levelBadge.textContent = lvl.name;
+  updateHud();
+}
+
+function updateHud() {
+  const lvl = LEVELS[currentLevelIdx];
+  const elapsed = lvl.duration - timeLeft;
+  const pct = Math.min(100, Math.max(0, (elapsed / lvl.duration) * 100));
+  dawnFill.style.width = `${pct}%`;
+  timerText.textContent = `${Math.ceil(timeLeft)}s`;
+
+  const lockedCount = bearings.filter(b => b.locked).length;
+  bearingsText.textContent = `${lockedCount} / ${bearings.length}`;
+  scoreText.textContent = `${score}`;
+}
+
+function showOverlay(title, subtitle, bodyHtml, btnText) {
+  overlayTitle.textContent = title;
+  overlaySubtitle.textContent = subtitle;
+  overlayBody.innerHTML = bodyHtml;
+  startBtn.textContent = btnText;
+  overlay.classList.remove('hidden');
+}
+
+function hideOverlay() {
+  overlay.classList.add('hidden');
+}
+
+function spawnParticles(x, y, color, count = 14) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = Math.random() * 120 + 40;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      life: 0.6 + Math.random() * 0.3,
+      maxLife: 0.9,
+      color
+    });
+  }
+}
+
+function getReticlePos(angle, dist) {
+  return {
+    x: SILO_X + Math.sin(angle) * dist,
+    y: SILO_Y - Math.cos(angle) * dist
+  };
+}
+
+function tryTriangulate() {
+  if (state !== 'PLAYING') return;
+  const lvl = LEVELS[currentLevelIdx];
+  astrolabe.pulseTimer = 0.25;
+
+  const ret = getReticlePos(astrolabe.angle, astrolabe.elevation);
+  let hit = false;
+
+  for (const b of bearings) {
+    if (b.locked) continue;
+    const angleDiff = Math.abs(astrolabe.angle - b.angle);
+    const distDiff = Math.abs(astrolabe.elevation - b.dist);
+    if (angleDiff <= lvl.bearingToleranceAngle && distDiff <= lvl.bearingToleranceDist) {
+      b.locked = true;
+      hit = true;
+      const pos = getReticlePos(b.angle, b.dist);
+      score += 250 + Math.floor(timeLeft * 5);
+      beamFlash = { x1: SILO_X, y1: SILO_Y, x2: pos.x, y2: pos.y, life: 0.45, color: '#ffd166' };
+      spawnParticles(pos.x, pos.y, '#ffd166', 24);
+      break;
+    }
+  }
+
+  if (!hit) {
+    beamFlash = { x1: SILO_X, y1: SILO_Y, x2: ret.x, y2: ret.y, life: 0.2, color: '#70a1ff' };
+  }
+
+  if (bearings.every(b => b.locked)) {
+    if (currentLevelIdx < LEVELS.length - 1) {
+      state = 'LEVEL_CLEAR';
+      showOverlay(
+        'SECTOR TRIANGULATED!',
+        'HARVEST NIGHT COMPLETE',
+        `<p>All 3 star bearings locked before dawn!</p><p>Current Score: <strong>${score}</strong></p><p>Next up: <strong>Level 2 — Equinox Squall</strong> (drifting stars &amp; crosswinds).</p>`,
+        'NEXT LEVEL'
+      );
+    } else {
+      state = 'VICTORY';
+      showOverlay(
+        'DAWN MASTERED!',
+        'ALL STAR BEARINGS TRIANGULATED',
+        `<p>You guided the Granary Astrolabe through both nights!</p><p>Final Score: <strong>${score}</strong></p>`,
+        'PLAY AGAIN'
+      );
+    }
+  }
+  updateHud();
+}
+
+function update(dt) {
+  if (state !== 'PLAYING') return;
+
+  const lvl = LEVELS[currentLevelIdx];
+  timeLeft -= dt;
+  if (timeLeft <= 0) {
+    timeLeft = 0;
+    state = 'GAME_OVER';
+    updateHud();
+    showOverlay(
+      'DAWN BROKE',
+      'TRIANGULATION INCOMPLETE',
+      `<p>The sun rose before all star bearings were locked.</p><p>Final Score: <strong>${score}</strong></p>`,
+      'TRY AGAIN'
+    );
+    return;
+  }
+
+  // Controls
+  const rotSpeed = 1.65;
+  const elevSpeed = 190;
+  if (keys['ArrowLeft'] || keys['KeyA']) astrolabe.angle -= rotSpeed * dt;
+  if (keys['ArrowRight'] || keys['KeyD']) astrolabe.angle += rotSpeed * dt;
+  if (keys['ArrowUp'] || keys['KeyW']) astrolabe.elevation += elevSpeed * dt;
+  if (keys['ArrowDown'] || keys['KeyS']) astrolabe.elevation -= elevSpeed * dt;
+
+  astrolabe.angle = Math.max(-1.25, Math.min(1.25, astrolabe.angle));
+  astrolabe.elevation = Math.max(110, Math.min(390, astrolabe.elevation));
+
+  if (astrolabe.pulseTimer > 0) astrolabe.pulseTimer -= dt;
+  if (beamFlash) {
+    beamFlash.life -= dt;
+    if (beamFlash.life <= 0) beamFlash = null;
+  }
+
+  // Drift bearings in Level 2
+  if (lvl.driftSpeed > 0) {
+    for (const b of bearings) {
+      if (!b.locked) {
+        b.phase += dt * 0.9;
+        b.angle = b.baseAngle + Math.sin(b.phase) * lvl.driftSpeed;
+      }
+    }
+  }
+
+  // Spawn star-grain motes
+  if (Math.random() < 0.032) {
+    motes.push({
+      x: 80 + Math.random() * (canvas.width - 160),
+      y: -10,
+      vy: 75 + Math.random() * 55,
+      r: 5
+    });
+  }
+
+  // Spawn chaff in Level 2
+  if (lvl.chaffRate > 0 && Math.random() < lvl.chaffRate) {
+    chaffs.push({
+      x: 60 + Math.random() * (canvas.width - 120),
+      y: -12,
+      vy: 95 + Math.random() * 50,
+      r: 8
+    });
+  }
+
+  const chuteTip = getReticlePos(astrolabe.angle, 72);
+
+  // Update motes
+  for (let i = motes.length - 1; i >= 0; i--) {
+    const m = motes[i];
+    m.x += lvl.wind * dt;
+    m.y += m.vy * dt;
+
+    const dx = m.x - chuteTip.x;
+    const dy = m.y - chuteTip.y;
+    if (Math.hypot(dx, dy) < 28) {
+      score += 50;
+      spawnParticles(m.x, m.y, '#7bed9f', 10);
+      motes.splice(i, 1);
+      continue;
+    }
+    if (m.y > canvas.height + 20) motes.splice(i, 1);
+  }
+
+  // Update chaff
+  for (let i = chaffs.length - 1; i >= 0; i--) {
+    const c = chaffs[i];
+    c.x += lvl.wind * 1.2 * dt;
+    c.y += c.vy * dt;
+
+    const dx = c.x - chuteTip.x;
+    const dy = c.y - chuteTip.y;
+    if (Math.hypot(dx, dy) < 26) {
+      score = Math.max(0, score - 40);
+      spawnParticles(c.x, c.y, '#ff4757', 12);
+      chaffs.splice(i, 1);
+      continue;
+    }
+    if (c.y > canvas.height + 20) chaffs.splice(i, 1);
+  }
+
+  // Update particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  updateHud();
+}
+
+function drawSky() {
+  const lvl = LEVELS[currentLevelIdx];
+  const dawnProgress = 1 - timeLeft / lvl.duration;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  const topR = Math.floor(8 + dawnProgress * 45);
+  const topG = Math.floor(12 + dawnProgress * 28);
+  const topB = Math.floor(32 + dawnProgress * 30);
+  const botR = Math.floor(14 + dawnProgress * 140);
+  const botG = Math.floor(20 + dawnProgress * 65);
+  const botB = Math.floor(48 + dawnProgress * 25);
+
+  grad.addColorStop(0, `rgb(${topR}, ${topG}, ${topB})`);
+  grad.addColorStop(1, `rgb(${botR}, ${botG}, ${botB})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Background stars fade as dawn approaches
+  const starAlpha = Math.max(0.15, 1 - dawnProgress * 0.85);
+  for (const s of bgStars) {
+    ctx.fillStyle = `rgba(244, 232, 193, ${starAlpha * 0.7})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawAstrolabeArcs() {
+  // Subtle astrolabe rings centered on silo
+  ctx.strokeStyle = 'rgba(201, 154, 59, 0.18)';
+  ctx.lineWidth = 1;
+  [140, 220, 300, 380].forEach(r => {
+    ctx.beginPath();
+    ctx.arc(SILO_X, SILO_Y, r, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+  });
+
+  // Elevation ring matching player's current elevation
+  ctx.strokeStyle = 'rgba(112, 161, 255, 0.35)';
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.arc(SILO_X, SILO_Y, astrolabe.elevation, Math.PI * 1.1, Math.PI * 1.9);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawBearings() {
+  const lvl = LEVELS[currentLevelIdx];
+  for (const b of bearings) {
+    const pos = getReticlePos(b.angle, b.dist);
+    const aligned =
+      !b.locked &&
+      Math.abs(astrolabe.angle - b.angle) <= lvl.bearingToleranceAngle &&
+      Math.abs(astrolabe.elevation - b.dist) <= lvl.bearingToleranceDist;
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+
+    if (b.locked) {
+      ctx.strokeStyle = '#7bed9f';
+      ctx.fillStyle = '#7bed9f';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = aligned ? '#ffd166' : '#70a1ff';
+      ctx.lineWidth = aligned ? 3 : 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = aligned ? '#ffd166' : '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = b.locked ? '#7bed9f' : '#cfd8e3';
+    ctx.font = '11px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText(b.label, 0, -18);
+    ctx.restore();
+  }
+}
+
+function drawSiloChute() {
+  // Ground & Silo base
+  ctx.fillStyle = '#1b2236';
+  ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+  ctx.fillStyle = '#3c486b';
+  ctx.fillRect(SILO_X - 42, SILO_Y - 12, 84, 52);
+  ctx.strokeStyle = '#c99a3b';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(SILO_X - 42, SILO_Y - 12, 84, 52);
+
+  // Rotating Silo-Chute
+  ctx.save();
+  ctx.translate(SILO_X, SILO_Y);
+  ctx.rotate(astrolabe.angle);
+
+  ctx.fillStyle = '#c99a3b';
+  ctx.fillRect(-10, -72, 20, 72);
+  ctx.strokeStyle = '#ffd166';
+  ctx.strokeRect(-10, -72, 20, 72);
+
+  // Catcher mouth
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.moveTo(-18, -72);
+  ctx.lineTo(18, -72);
+  ctx.lineTo(12, -62);
+  ctx.lineTo(-12, -62);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Reticle at (angle, elevation)
+  const ret = getReticlePos(astrolabe.angle, astrolabe.elevation);
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.3)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(SILO_X, SILO_Y);
+  ctx.lineTo(ret.x, ret.y);
+  ctx.stroke();
+
+  ctx.strokeStyle = astrolabe.pulseTimer > 0 ? '#ffd166' : '#70a1ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(ret.x, ret.y, 16, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawEntities() {
+  // Star-grain motes
+  for (const m of motes) {
+    ctx.fillStyle = '#7bed9f';
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Chaff obstacles
+  for (const c of chaffs) {
+    ctx.fillStyle = '#ff4757';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Beam flash
+  if (beamFlash) {
+    ctx.strokeStyle = beamFlash.color;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(beamFlash.x1, beamFlash.y1);
+    ctx.lineTo(beamFlash.x2, beamFlash.y2);
+    ctx.stroke();
+  }
+
+  // Particles
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function render() {
+  drawSky();
+  drawAstrolabeArcs();
+  drawBearings();
+  drawEntities();
+  drawSiloChute();
+}
+
+function loop(timestamp) {
+  const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0);
+  lastTime = timestamp;
+
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    tryTriangulate();
+  }
+  if (e.code === 'KeyR' && state !== 'MENU') {
+    score = 0;
+    loadLevel(0);
+    state = 'PLAYING';
+    hideOverlay();
+  }
+});
+
+window.addEventListener('keyup', e => {
+  keys[e.code] = false;
+});
+
+startBtn.addEventListener('click', () => {
+  if (state === 'MENU' || state === 'GAME_OVER' || state === 'VICTORY') {
+    score = 0;
+    loadLevel(0);
+    state = 'PLAYING';
+    hideOverlay();
+  } else if (state === 'LEVEL_CLEAR') {
+    loadLevel(currentLevelIdx + 1);
+    state = 'PLAYING';
+    hideOverlay();
+  }
+});
+
+initBgStars();
+loadLevel(0);
+requestAnimationFrame(loop);
