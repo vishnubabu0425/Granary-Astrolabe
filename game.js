@@ -68,6 +68,7 @@ let chaffs = [];
 let particles = [];
 let bgStars = [];
 let beamFlash = null;
+let triangulationToast = null;
 
 function initBgStars() {
   bgStars = [];
@@ -167,8 +168,10 @@ function tryTriangulate() {
       b.locked = true;
       hit = true;
       const pos = getReticlePos(b.angle, b.dist);
-      score += 250 + Math.floor(timeLeft * 5);
+      const pts = 250 + Math.floor(timeLeft * 5);
+      score += pts;
       beamFlash = { x1: SILO_X, y1: SILO_Y, x2: pos.x, y2: pos.y, life: 0.45, color: '#ffd166' };
+      triangulationToast = { text: `TRIANGULATED ${b.label} +${pts}`, life: 1.6 };
       spawnParticles(pos.x, pos.y, '#ffd166', 24);
       break;
     }
@@ -233,6 +236,10 @@ function update(dt) {
   if (beamFlash) {
     beamFlash.life -= dt;
     if (beamFlash.life <= 0) beamFlash = null;
+  }
+  if (triangulationToast) {
+    triangulationToast.life -= dt;
+    if (triangulationToast.life <= 0) triangulationToast = null;
   }
 
   // Drift bearings in Level 2
@@ -441,8 +448,12 @@ function drawAstrolabeArcs() {
 
 function drawBearings() {
   const lvl = LEVELS[currentLevelIdx];
+  const lockedPositions = [];
+
   for (const b of bearings) {
     const pos = getReticlePos(b.angle, b.dist);
+    if (b.locked) lockedPositions.push(pos);
+
     const aligned =
       !b.locked &&
       Math.abs(astrolabe.angle - b.angle) <= lvl.bearingToleranceAngle &&
@@ -451,33 +462,53 @@ function drawBearings() {
     ctx.save();
     ctx.translate(pos.x, pos.y);
 
-    if (b.locked) {
-      ctx.strokeStyle = '#7bed9f';
-      ctx.fillStyle = '#7bed9f';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, 12, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, 0, 5, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.strokeStyle = aligned ? '#ffd166' : '#70a1ff';
-      ctx.lineWidth = aligned ? 3 : 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, 13, 0, Math.PI * 2);
-      ctx.stroke();
+    // 4-point star indicator
+    const starColor = b.locked ? '#7bed9f' : aligned ? '#ffd166' : '#70a1ff';
+    ctx.strokeStyle = starColor;
+    ctx.fillStyle = starColor;
+    ctx.lineWidth = aligned ? 2.5 : 1.5;
 
-      ctx.fillStyle = aligned ? '#ffd166' : '#ffffff';
-      ctx.beginPath();
-      ctx.arc(0, 0, 4, 0, Math.PI * 2);
-      ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 0, b.locked ? 13 : 14, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4);
+      ctx.lineTo(Math.cos(a) * 10, Math.sin(a) * 10);
     }
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.fillStyle = b.locked ? '#7bed9f' : '#cfd8e3';
     ctx.font = '11px Courier New';
     ctx.textAlign = 'center';
-    ctx.fillText(b.label, 0, -18);
+    ctx.fillText(b.locked ? `${b.label} [LOCKED]` : b.label, 0, -20);
+    ctx.restore();
+  }
+
+  // Triangulation constellation lines between locked bearings and silo
+  if (lockedPositions.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(123, 237, 159, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    for (let i = 0; i < lockedPositions.length; i++) {
+      ctx.beginPath();
+      ctx.moveTo(SILO_X, SILO_Y);
+      ctx.lineTo(lockedPositions[i].x, lockedPositions[i].y);
+      ctx.stroke();
+      if (i > 0) {
+        ctx.beginPath();
+        ctx.moveTo(lockedPositions[i - 1].x, lockedPositions[i - 1].y);
+        ctx.lineTo(lockedPositions[i].x, lockedPositions[i].y);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 }
@@ -681,6 +712,22 @@ function drawEntities() {
     ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
   }
   ctx.globalAlpha = 1;
+
+  // Successful triangulation feedback toast
+  if (triangulationToast) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, triangulationToast.life * 1.5);
+    ctx.fillStyle = '#131a2c';
+    ctx.strokeStyle = '#7bed9f';
+    ctx.lineWidth = 2;
+    ctx.fillRect(canvas.width / 2 - 150, 22, 300, 32);
+    ctx.strokeRect(canvas.width / 2 - 150, 22, 300, 32);
+    ctx.fillStyle = '#7bed9f';
+    ctx.font = 'bold 13px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText(triangulationToast.text, canvas.width / 2, 42);
+    ctx.restore();
+  }
 }
 
 function render() {
