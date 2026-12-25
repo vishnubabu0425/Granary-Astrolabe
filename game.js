@@ -385,19 +385,33 @@ function drawSky() {
 }
 
 function drawAstrolabeArcs() {
-  // Altitude rings centered on silo
-  ctx.strokeStyle = 'rgba(201, 154, 59, 0.22)';
-  ctx.lineWidth = 1;
+  // Rotating concentric brass altitude rings
+  const ringConfigs = [
+    { r: 140, speed: 0.35, dash: [14, 8] },
+    { r: 220, speed: -0.25, dash: [20, 10] },
+    { r: 300, speed: 0.18, dash: [26, 12] },
+    { r: 380, speed: -0.12, dash: [] }
+  ];
+
   ctx.font = '10px Courier New';
-  ctx.fillStyle = 'rgba(201, 154, 59, 0.55)';
   ctx.textAlign = 'left';
 
-  [140, 220, 300, 380].forEach(r => {
+  ringConfigs.forEach(cfg => {
+    ctx.save();
+    ctx.translate(SILO_X, SILO_Y);
+    ctx.rotate(astrolabe.angle * cfg.speed);
+    ctx.strokeStyle = 'rgba(201, 154, 59, 0.28)';
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash(cfg.dash);
     ctx.beginPath();
-    ctx.arc(SILO_X, SILO_Y, r, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.arc(0, 0, cfg.r, Math.PI * 1.08, Math.PI * 1.92);
     ctx.stroke();
-    ctx.fillText(`${r}m`, SILO_X + r * 0.82, SILO_Y - r * 0.52);
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(201, 154, 59, 0.6)';
+    ctx.fillText(`${cfg.r}m`, SILO_X + cfg.r * 0.82, SILO_Y - cfg.r * 0.52);
   });
+  ctx.setLineDash([]);
 
   // Azimuth tick marks along outer astrolabe array
   const tickAngles = [-1.05, -0.52, 0, 0.52, 1.05];
@@ -604,18 +618,33 @@ function drawSiloChute() {
 
   // Reticle at (angle, elevation)
   const ret = getReticlePos(astrolabe.angle, astrolabe.elevation);
-  ctx.strokeStyle = 'rgba(255, 209, 102, 0.3)';
-  ctx.lineWidth = 1;
+  const lvl = LEVELS[currentLevelIdx];
+  const isAligned = bearings.some(
+    b =>
+      !b.locked &&
+      Math.abs(astrolabe.angle - b.angle) <= lvl.bearingToleranceAngle &&
+      Math.abs(astrolabe.elevation - b.dist) <= lvl.bearingToleranceDist
+  );
+
+  ctx.strokeStyle = isAligned ? 'rgba(255, 209, 102, 0.75)' : 'rgba(255, 209, 102, 0.3)';
+  ctx.lineWidth = isAligned ? 2 : 1;
   ctx.beginPath();
   ctx.moveTo(SILO_X, SILO_Y);
   ctx.lineTo(ret.x, ret.y);
   ctx.stroke();
 
-  ctx.strokeStyle = astrolabe.pulseTimer > 0 ? '#ffd166' : '#70a1ff';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = isAligned ? '#ffd166' : astrolabe.pulseTimer > 0 ? '#ffd166' : '#70a1ff';
+  ctx.lineWidth = isAligned ? 3 : 2;
   ctx.beginPath();
-  ctx.arc(ret.x, ret.y, 16, 0, Math.PI * 2);
+  ctx.arc(ret.x, ret.y, isAligned ? 20 : 16, 0, Math.PI * 2);
   ctx.stroke();
+
+  if (isAligned) {
+    ctx.fillStyle = '#ffd166';
+    ctx.font = 'bold 11px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('ALIGNED - PRESS SPACE', ret.x, ret.y - 26);
+  }
 }
 
 function drawEntities() {
