@@ -80,6 +80,51 @@ let bgStars = [];
 let beamFlash = null;
 let triangulationToast = null;
 
+// Web Audio API Arcade Synth & SFX
+let audioCtx = null;
+let musicInterval = null;
+const MUSIC_NOTES = [220, 261.63, 329.63, 392, 329.63, 261.63, 293.66, 349.23];
+let musicStep = 0;
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+  if (!musicInterval) {
+    musicInterval = setInterval(() => {
+      if (state !== 'PLAYING' || !audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = MUSIC_NOTES[musicStep % MUSIC_NOTES.length];
+      gain.gain.setValueAtTime(0.035, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.24);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.25);
+      musicStep++;
+    }, 280);
+  }
+}
+
+function playTone(freq, type, duration, vol = 0.08) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
 function initBgStars() {
   bgStars = [];
   for (let i = 0; i < 95; i++) {
@@ -206,6 +251,8 @@ function tryTriangulate() {
       beamFlash = { x1: SILO_X, y1: SILO_Y, x2: pos.x, y2: pos.y, life: 0.45, color: '#ffd166' };
       triangulationToast = { text: `TRIANGULATED ${b.label} +${pts}`, life: 1.6 };
       spawnParticles(pos.x, pos.y, '#ffd166', 24);
+      playTone(523.25, 'sine', 0.14, 0.1);
+      setTimeout(() => playTone(659.25, 'sine', 0.18, 0.1), 80);
       break;
     }
   }
@@ -286,6 +333,7 @@ function update(dt) {
       if (Math.random() < 0.08) {
         const bx = augerClog.west >= 1 ? SILO_X - 108 : SILO_X + 108;
         spawnParticles(bx, SILO_Y + 28, '#ff4757', 4);
+        playTone(140, 'sawtooth', 0.12, 0.06);
         if (!triangulationToast) {
           triangulationToast = { text: 'HOPPER BLOCKED! REBALANCE [Q/E]', life: 1.0 };
         }
@@ -358,6 +406,7 @@ function update(dt) {
       grainSupply = Math.min(100, grainSupply + 4);
       grainThroughput = Math.min(36, grainThroughput + 2);
       spawnParticles(m.x, m.y, '#7bed9f', 10);
+      playTone(740, 'sine', 0.08, 0.06);
       motes.splice(i, 1);
       continue;
     }
@@ -958,6 +1007,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 
 startBtn.addEventListener('click', () => {
+  initAudio();
   if (state === 'MENU' || state === 'GAME_OVER' || state === 'VICTORY') {
     score = 0;
     loadLevel(0);
