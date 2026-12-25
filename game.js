@@ -8,6 +8,7 @@ const bearingsText = document.getElementById('bearings-text');
 const scoreText = document.getElementById('score-text');
 const grainText = document.getElementById('grain-text');
 const flowText = document.getElementById('flow-text');
+const hopperText = document.getElementById('hopper-text');
 
 const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
@@ -130,6 +131,19 @@ function updateHud() {
   scoreText.textContent = `${score}`;
   grainText.textContent = `${Math.round(grainSupply)}%`;
   flowText.textContent = `${grainThroughput}/s`;
+  if (!lvl.augersActive) {
+    hopperText.textContent = 'STANDBY';
+    hopperText.style.color = '#70a1ff';
+  } else if (augerClog.west >= 1 || augerClog.east >= 1) {
+    hopperText.textContent = 'BLOCKED';
+    hopperText.style.color = '#ff4757';
+  } else if (augerClog.west >= 0.55 || augerClog.east >= 0.55) {
+    hopperText.textContent = 'WARN';
+    hopperText.style.color = '#ff9f43';
+  } else {
+    hopperText.textContent = 'CLEAR';
+    hopperText.style.color = '#7bed9f';
+  }
 }
 
 function showOverlay(title, subtitle, bodyHtml, btnText) {
