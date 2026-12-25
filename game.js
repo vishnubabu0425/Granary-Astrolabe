@@ -6,6 +6,8 @@ const dawnFill = document.getElementById('dawn-fill');
 const timerText = document.getElementById('timer-text');
 const bearingsText = document.getElementById('bearings-text');
 const scoreText = document.getElementById('score-text');
+const grainText = document.getElementById('grain-text');
+const flowText = document.getElementById('flow-text');
 
 const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
@@ -53,6 +55,9 @@ const keys = {};
 let state = 'MENU'; // MENU, PLAYING, LEVEL_CLEAR, GAME_OVER, VICTORY
 let currentLevelIdx = 0;
 let score = 0;
+let grainSupply = 100;
+let grainThroughput = 12;
+let pathwayPhase = 0;
 let timeLeft = 90;
 let lastTime = 0;
 
@@ -93,6 +98,8 @@ function loadLevel(idx) {
   chaffs = [];
   particles = [];
   beamFlash = null;
+  grainSupply = 100;
+  grainThroughput = 12;
 
   bearings = lvl.bearings.map((b, i) => ({
     ...b,
@@ -115,6 +122,8 @@ function updateHud() {
   const lockedCount = bearings.filter(b => b.locked).length;
   bearingsText.textContent = `${lockedCount} / ${bearings.length}`;
   scoreText.textContent = `${score}`;
+  grainText.textContent = `${Math.round(grainSupply)}%`;
+  flowText.textContent = `${grainThroughput}/s`;
 }
 
 function showOverlay(title, subtitle, bodyHtml, btnText) {
@@ -233,6 +242,7 @@ function update(dt) {
   astrolabe.elevation = Math.max(110, Math.min(390, astrolabe.elevation));
 
   if (astrolabe.pulseTimer > 0) astrolabe.pulseTimer -= dt;
+  pathwayPhase = (pathwayPhase + dt * (grainThroughput * 0.04)) % 1;
   if (beamFlash) {
     beamFlash.life -= dt;
     if (beamFlash.life <= 0) beamFlash = null;
@@ -284,6 +294,8 @@ function update(dt) {
     const dy = m.y - chuteTip.y;
     if (Math.hypot(dx, dy) < 28) {
       score += 50;
+      grainSupply = Math.min(100, grainSupply + 4);
+      grainThroughput = Math.min(36, grainThroughput + 2);
       spawnParticles(m.x, m.y, '#7bed9f', 10);
       motes.splice(i, 1);
       continue;
@@ -301,6 +313,8 @@ function update(dt) {
     const dy = c.y - chuteTip.y;
     if (Math.hypot(dx, dy) < 26) {
       score = Math.max(0, score - 40);
+      grainSupply = Math.max(10, grainSupply - 6);
+      grainThroughput = Math.max(6, grainThroughput - 2);
       spawnParticles(c.x, c.y, '#ff4757', 12);
       chaffs.splice(i, 1);
       continue;
@@ -594,6 +608,23 @@ function drawSiloChute() {
   ctx.moveTo(canvas.width - 83, canvas.height - 174);
   ctx.lineTo(SILO_X + 42, SILO_Y - 12);
   ctx.stroke();
+
+  // Animated grain packets moving through silo pathways
+  ctx.fillStyle = '#ffd166';
+  for (let i = 0; i < 4; i++) {
+    const t = (pathwayPhase + i * 0.25) % 1;
+    const lx = 83 + (SILO_X - 42 - 83) * t;
+    const ly = canvas.height - 174 + (SILO_Y - 12 - (canvas.height - 174)) * t;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    const rx = canvas.width - 83 + (SILO_X + 42 - (canvas.width - 83)) * t;
+    const ry = canvas.height - 174 + (SILO_Y - 12 - (canvas.height - 174)) * t;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Central Astrolabe Silo Base
   ctx.fillStyle = '#3c486b';
