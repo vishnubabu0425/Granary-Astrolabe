@@ -58,6 +58,7 @@ let score = 0;
 let grainSupply = 100;
 let grainThroughput = 12;
 let chuteBalance = 0.5; // 0 = all West, 0.5 = balanced, 1 = all East
+let augerClog = { west: 0, east: 0 }; // 0..1, >= 1 means blocked
 let pathwayPhase = 0;
 let timeLeft = 90;
 let lastTime = 0;
@@ -101,6 +102,8 @@ function loadLevel(idx) {
   beamFlash = null;
   grainSupply = 100;
   grainThroughput = 12;
+  chuteBalance = 0.5;
+  augerClog = { west: 0, east: 0 };
 
   bearings = lvl.bearings.map((b, i) => ({
     ...b,
@@ -246,6 +249,21 @@ function update(dt) {
 
   if (astrolabe.pulseTimer > 0) astrolabe.pulseTimer -= dt;
   pathwayPhase = (pathwayPhase + dt * (grainThroughput * 0.04)) % 1;
+
+  // Auger hopper blockage detection
+  if (chuteBalance < 0.28) {
+    augerClog.west = Math.min(1, augerClog.west + 0.22 * dt);
+  } else {
+    augerClog.west = Math.max(0, augerClog.west - 0.3 * dt);
+  }
+  if (chuteBalance > 0.72) {
+    augerClog.east = Math.min(1, augerClog.east + 0.22 * dt);
+  } else {
+    augerClog.east = Math.max(0, augerClog.east - 0.3 * dt);
+  }
+  if (augerClog.west >= 1 || augerClog.east >= 1) {
+    grainSupply = Math.max(10, grainSupply - 3.5 * dt);
+  }
   if (beamFlash) {
     beamFlash.life -= dt;
     if (beamFlash.life <= 0) beamFlash = null;
@@ -675,6 +693,34 @@ function drawSiloChute() {
     ctx.textAlign = 'center';
     ctx.fillText('BALANCED', SILO_X, SILO_Y + 52);
   }
+
+  // Auger Hopper Obstacles & Clog Warnings
+  const hoppers = [
+    { x: SILO_X - 108, y: SILO_Y + 28, clog: augerClog.west, label: 'W-AUGER' },
+    { x: SILO_X + 108, y: SILO_Y + 28, clog: augerClog.east, label: 'E-AUGER' }
+  ];
+  hoppers.forEach(h => {
+    const blocked = h.clog >= 1;
+    const warning = h.clog >= 0.55 && !blocked;
+    ctx.fillStyle = blocked ? '#ff4757' : warning ? '#ff9f43' : '#2c3a59';
+    ctx.strokeStyle = blocked ? '#ffffff' : '#c99a3b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(h.x - 16, h.y - 10);
+    ctx.lineTo(h.x + 16, h.y - 10);
+    ctx.lineTo(h.x + 9, h.y + 10);
+    ctx.lineTo(h.x - 9, h.y + 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (blocked || warning) {
+      ctx.fillStyle = blocked ? '#ff4757' : '#ff9f43';
+      ctx.font = 'bold 10px Courier New';
+      ctx.textAlign = 'center';
+      ctx.fillText(blocked ? 'BLOCKED!' : 'CLOG WARN', h.x, h.y - 15);
+    }
+  });
 
   // Rotating Silo-Chute
   ctx.save();
