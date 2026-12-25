@@ -765,6 +765,41 @@ window.addEventListener('keyup', e => {
   keys[e.code] = false;
 });
 
+function aimFromMouse(clientX, clientY) {
+  if (state !== 'PLAYING') return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const mx = (clientX - rect.left) * scaleX;
+  const my = (clientY - rect.top) * scaleY;
+
+  const dx = mx - SILO_X;
+  const dy = SILO_Y - my;
+  if (dy > 10) {
+    const angle = Math.atan2(dx, dy);
+    const dist = Math.hypot(dx, dy);
+    astrolabe.angle = Math.max(-1.25, Math.min(1.25, angle));
+    astrolabe.elevation = Math.max(110, Math.min(390, dist));
+  }
+}
+
+canvas.addEventListener('mousemove', e => {
+  aimFromMouse(e.clientX, e.clientY);
+});
+
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0 && state === 'PLAYING') {
+    aimFromMouse(e.clientX, e.clientY);
+    tryTriangulate();
+  }
+});
+
+canvas.addEventListener('wheel', e => {
+  if (state !== 'PLAYING') return;
+  e.preventDefault();
+  astrolabe.elevation = Math.max(110, Math.min(390, astrolabe.elevation - Math.sign(e.deltaY) * 18));
+}, { passive: false });
+
 startBtn.addEventListener('click', () => {
   if (state === 'MENU' || state === 'GAME_OVER' || state === 'VICTORY') {
     score = 0;
