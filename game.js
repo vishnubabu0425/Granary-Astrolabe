@@ -158,6 +158,10 @@ function spawnParticles(x, y, color, count = 14) {
   }
 }
 
+function circlesCollide(x1, y1, r1, x2, y2, r2) {
+  return Math.hypot(x1 - x2, y1 - y2) < r1 + r2;
+}
+
 function getReticlePos(angle, dist) {
   return {
     x: SILO_X + Math.sin(angle) * dist,
@@ -262,6 +266,13 @@ function update(dt) {
     augerClog.east = Math.max(0, augerClog.east - 0.3 * dt);
   }
   if (augerClog.west >= 1 || augerClog.east >= 1) {
+    if (Math.random() < 0.08) {
+      const bx = augerClog.west >= 1 ? SILO_X - 108 : SILO_X + 108;
+      spawnParticles(bx, SILO_Y + 28, '#ff4757', 4);
+      if (!triangulationToast) {
+        triangulationToast = { text: 'HOPPER BLOCKED! REBALANCE [Q/E]', life: 1.0 };
+      }
+    }
     grainSupply = Math.max(10, grainSupply - 3.5 * dt);
   }
   if (beamFlash) {
@@ -305,15 +316,26 @@ function update(dt) {
 
   const chuteTip = getReticlePos(astrolabe.angle, 72);
 
-  // Update motes
+  // Update motes & clamp to playable bounds
   for (let i = motes.length - 1; i >= 0; i--) {
     const m = motes[i];
-    m.x += lvl.wind * dt;
+    m.x = Math.max(20, Math.min(canvas.width - 20, m.x + lvl.wind * dt));
     m.y += m.vy * dt;
 
-    const dx = m.x - chuteTip.x;
-    const dy = m.y - chuteTip.y;
-    if (Math.hypot(dx, dy) < 28) {
+    // Grain vs Chaff obstacle collision
+    let destroyed = false;
+    for (let j = chaffs.length - 1; j >= 0; j--) {
+      const c = chaffs[j];
+      if (circlesCollide(m.x, m.y, m.r, c.x, c.y, c.r)) {
+        spawnParticles(m.x, m.y, '#ff9f43', 8);
+        motes.splice(i, 1);
+        destroyed = true;
+        break;
+      }
+    }
+    if (destroyed) continue;
+
+    if (circlesCollide(m.x, m.y, m.r, chuteTip.x, chuteTip.y, 24)) {
       score += 50;
       grainSupply = Math.min(100, grainSupply + 4);
       grainThroughput = Math.min(36, grainThroughput + 2);
