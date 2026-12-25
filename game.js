@@ -318,26 +318,70 @@ function drawSky() {
   const dawnProgress = 1 - timeLeft / lvl.duration;
 
   const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  const topR = Math.floor(8 + dawnProgress * 45);
-  const topG = Math.floor(12 + dawnProgress * 28);
-  const topB = Math.floor(32 + dawnProgress * 30);
-  const botR = Math.floor(14 + dawnProgress * 140);
-  const botG = Math.floor(20 + dawnProgress * 65);
-  const botB = Math.floor(48 + dawnProgress * 25);
+  const topR = Math.floor(6 + dawnProgress * 55);
+  const topG = Math.floor(10 + dawnProgress * 32);
+  const topB = Math.floor(28 + dawnProgress * 34);
+  const botR = Math.floor(14 + dawnProgress * 165);
+  const botG = Math.floor(20 + dawnProgress * 78);
+  const botB = Math.floor(48 + dawnProgress * 22);
 
   grad.addColorStop(0, `rgb(${topR}, ${topG}, ${topB})`);
+  grad.addColorStop(0.7, `rgb(${Math.floor((topR + botR) / 2)}, ${Math.floor((topG + botG) / 2)}, ${Math.floor((topB + botB) / 2)})`);
   grad.addColorStop(1, `rgb(${botR}, ${botG}, ${botB})`);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  // Horizon dawn glow
+  if (dawnProgress > 0.15) {
+    const glowAlpha = Math.min(0.65, (dawnProgress - 0.15) * 0.8);
+    const sunGrad = ctx.createRadialGradient(
+      canvas.width * 0.5, canvas.height - 40, 10,
+      canvas.width * 0.5, canvas.height - 40, 340
+    );
+    sunGrad.addColorStop(0, `rgba(255, 175, 75, ${glowAlpha})`);
+    sunGrad.addColorStop(1, 'rgba(255, 100, 50, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, canvas.height - 340, canvas.width, 340);
+  }
+
+  // Crescent moon (fades as dawn approaches)
+  const moonAlpha = Math.max(0.1, 1 - dawnProgress * 0.9);
+  ctx.save();
+  ctx.globalAlpha = moonAlpha;
+  ctx.fillStyle = '#f4e8c1';
+  ctx.beginPath();
+  ctx.arc(130, 86, 20, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = `rgb(${topR}, ${topG}, ${topB})`;
+  ctx.beginPath();
+  ctx.arc(138, 82, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   // Background stars fade as dawn approaches
-  const starAlpha = Math.max(0.15, 1 - dawnProgress * 0.85);
+  const starAlpha = Math.max(0.1, 1 - dawnProgress * 0.9);
+  const now = performance.now() * 0.002;
   for (const s of bgStars) {
-    ctx.fillStyle = `rgba(244, 232, 193, ${starAlpha * 0.7})`;
+    const twinkle = 0.55 + 0.45 * Math.sin(now + s.twinkle);
+    ctx.fillStyle = `rgba(244, 232, 193, ${starAlpha * twinkle * 0.85})`;
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  // Distant terraced hills
+  ctx.fillStyle = '#0d1322';
+  ctx.beginPath();
+  ctx.moveTo(0, canvas.height - 95);
+  ctx.lineTo(180, canvas.height - 125);
+  ctx.lineTo(360, canvas.height - 98);
+  ctx.lineTo(560, canvas.height - 130);
+  ctx.lineTo(760, canvas.height - 102);
+  ctx.lineTo(canvas.width, canvas.height - 118);
+  ctx.lineTo(canvas.width, canvas.height);
+  ctx.lineTo(0, canvas.height);
+  ctx.closePath();
+  ctx.fill();
 }
 
 function drawAstrolabeArcs() {
@@ -402,10 +446,89 @@ function drawBearings() {
   }
 }
 
+function drawGrainSilo(x, y, w, h, grainFill) {
+  // Silo body with cylindrical shading
+  const bodyGrad = ctx.createLinearGradient(x, y, x + w, y);
+  bodyGrad.addColorStop(0, '#232c43');
+  bodyGrad.addColorStop(0.35, '#3b486b');
+  bodyGrad.addColorStop(1, '#181f30');
+  ctx.fillStyle = bodyGrad;
+  ctx.fillRect(x, y, w, h);
+
+  ctx.strokeStyle = '#5c6f9e';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, w, h);
+
+  // Corrugated horizontal ribs
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  for (let ry = y + 14; ry < y + h; ry += 14) {
+    ctx.beginPath();
+    ctx.moveTo(x + 2, ry);
+    ctx.lineTo(x + w - 2, ry);
+    ctx.stroke();
+  }
+
+  // Conical roof
+  ctx.fillStyle = '#4e5d82';
+  ctx.beginPath();
+  ctx.moveTo(x - 4, y);
+  ctx.lineTo(x + w / 2, y - 22);
+  ctx.lineTo(x + w + 4, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#c99a3b';
+  ctx.stroke();
+
+  // Grain storage level gauge window
+  const gx = x + w * 0.35;
+  const gw = w * 0.3;
+  const gh = h * 0.55;
+  const gy = y + h * 0.25;
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(gx, gy, gw, gh);
+  const fillH = gh * grainFill;
+  ctx.fillStyle = '#ffd166';
+  ctx.fillRect(gx + 1, gy + gh - fillH, gw - 2, fillH);
+}
+
 function drawSiloChute() {
-  // Ground & Silo base
+  // Terraced grain elevator platforms
+  ctx.fillStyle = '#141a2b';
+  ctx.fillRect(0, canvas.height - 62, 270, 62);
+  ctx.fillRect(canvas.width - 270, canvas.height - 62, 270, 62);
+
   ctx.fillStyle = '#1b2236';
   ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+
+  // Terrace retaining lines
+  ctx.strokeStyle = '#3c486b';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, canvas.height - 62);
+  ctx.lineTo(270, canvas.height - 62);
+  ctx.lineTo(270, canvas.height - 40);
+  ctx.moveTo(canvas.width, canvas.height - 62);
+  ctx.lineTo(canvas.width - 270, canvas.height - 62);
+  ctx.lineTo(canvas.width - 270, canvas.height - 40);
+  ctx.stroke();
+
+  // Flanking Grain Silos & Storage Areas
+  drawGrainSilo(55, canvas.height - 152, 56, 90, 0.72);
+  drawGrainSilo(125, canvas.height - 134, 52, 72, 0.54);
+  drawGrainSilo(canvas.width - 177, canvas.height - 134, 52, 72, 0.65);
+  drawGrainSilo(canvas.width - 111, canvas.height - 152, 56, 90, 0.85);
+
+  // Overhead grain conveyor bridge connecting silos to central elevator
+  ctx.strokeStyle = '#7082a8';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(83, canvas.height - 174);
+  ctx.lineTo(SILO_X - 42, SILO_Y - 12);
+  ctx.moveTo(canvas.width - 83, canvas.height - 174);
+  ctx.lineTo(SILO_X + 42, SILO_Y - 12);
+  ctx.stroke();
+
+  // Central Astrolabe Silo Base
   ctx.fillStyle = '#3c486b';
   ctx.fillRect(SILO_X - 42, SILO_Y - 12, 84, 52);
   ctx.strokeStyle = '#c99a3b';
