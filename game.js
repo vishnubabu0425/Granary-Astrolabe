@@ -385,17 +385,39 @@ function drawSky() {
 }
 
 function drawAstrolabeArcs() {
-  // Subtle astrolabe rings centered on silo
-  ctx.strokeStyle = 'rgba(201, 154, 59, 0.18)';
+  // Altitude rings centered on silo
+  ctx.strokeStyle = 'rgba(201, 154, 59, 0.22)';
   ctx.lineWidth = 1;
+  ctx.font = '10px Courier New';
+  ctx.fillStyle = 'rgba(201, 154, 59, 0.55)';
+  ctx.textAlign = 'left';
+
   [140, 220, 300, 380].forEach(r => {
     ctx.beginPath();
     ctx.arc(SILO_X, SILO_Y, r, Math.PI * 1.1, Math.PI * 1.9);
     ctx.stroke();
+    ctx.fillText(`${r}m`, SILO_X + r * 0.82, SILO_Y - r * 0.52);
+  });
+
+  // Azimuth tick marks along outer astrolabe array
+  const tickAngles = [-1.05, -0.52, 0, 0.52, 1.05];
+  const tickLabels = ['-60°', '-30°', '0°', '+30°', '+60°'];
+  ctx.textAlign = 'center';
+  tickAngles.forEach((ang, idx) => {
+    const p1 = getReticlePos(ang, 374);
+    const p2 = getReticlePos(ang, 386);
+    ctx.strokeStyle = 'rgba(201, 154, 59, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    const lbl = getReticlePos(ang, 398);
+    ctx.fillStyle = 'rgba(244, 232, 193, 0.55)';
+    ctx.fillText(tickLabels[idx], lbl.x, lbl.y);
   });
 
   // Elevation ring matching player's current elevation
-  ctx.strokeStyle = 'rgba(112, 161, 255, 0.35)';
+  ctx.strokeStyle = 'rgba(112, 161, 255, 0.42)';
   ctx.setLineDash([6, 6]);
   ctx.beginPath();
   ctx.arc(SILO_X, SILO_Y, astrolabe.elevation, Math.PI * 1.1, Math.PI * 1.9);
@@ -534,6 +556,30 @@ function drawSiloChute() {
   ctx.strokeStyle = '#c99a3b';
   ctx.lineWidth = 2;
   ctx.strokeRect(SILO_X - 42, SILO_Y - 12, 84, 52);
+
+  // Left & Right Output Chutes
+  ctx.fillStyle = '#25304d';
+  ctx.strokeStyle = '#c99a3b';
+  ctx.lineWidth = 1.5;
+  // Left output chute
+  ctx.beginPath();
+  ctx.moveTo(SILO_X - 42, SILO_Y + 6);
+  ctx.lineTo(SILO_X - 78, SILO_Y + 26);
+  ctx.lineTo(SILO_X - 78, SILO_Y + 38);
+  ctx.lineTo(SILO_X - 42, SILO_Y + 24);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Right output chute
+  ctx.beginPath();
+  ctx.moveTo(SILO_X + 42, SILO_Y + 6);
+  ctx.lineTo(SILO_X + 78, SILO_Y + 26);
+  ctx.lineTo(SILO_X + 78, SILO_Y + 38);
+  ctx.lineTo(SILO_X + 42, SILO_Y + 24);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
 
   // Rotating Silo-Chute
   ctx.save();
