@@ -739,10 +739,12 @@ function drawSiloChute() {
     ctx.fillText('BALANCED', SILO_X, SILO_Y + 52);
   }
 
-  // Auger Hopper Obstacles & Clog Warnings
+  // Auger Hopper Obstacles & Clog Warnings (moving in Level 2)
+  const lvl = LEVELS[currentLevelIdx];
+  const augerOffset = lvl.augersActive ? Math.sin(performance.now() * 0.0025) * 26 : 0;
   const hoppers = [
-    { x: SILO_X - 108, y: SILO_Y + 28, clog: augerClog.west, label: 'W-AUGER' },
-    { x: SILO_X + 108, y: SILO_Y + 28, clog: augerClog.east, label: 'E-AUGER' }
+    { x: SILO_X - 108 - augerOffset, y: SILO_Y + 28, clog: augerClog.west, label: 'W-AUGER' },
+    { x: SILO_X + 108 + augerOffset, y: SILO_Y + 28, clog: augerClog.east, label: 'E-AUGER' }
   ];
   hoppers.forEach(h => {
     const blocked = h.clog >= 1;
