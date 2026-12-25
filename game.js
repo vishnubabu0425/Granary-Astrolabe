@@ -855,7 +855,7 @@ function drawSiloChute() {
 
   // Reticle at (angle, elevation)
   const ret = getReticlePos(astrolabe.angle, astrolabe.elevation);
-  const lvl = LEVELS[currentLevelIdx];
+
   const isAligned = bearings.some(
     b =>
       !b.locked &&
